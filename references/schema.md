@@ -7,6 +7,7 @@ The viewer renders exactly this file. Write it to `<project>/.arch/architecture.
   "title": "NoteRepo",                       // project name
   "description": "One or two sentences: what the app does, for whom.",
   "lang": "en",                               // optional: "en" (default), "fr", "es". Sets the viewer's buttons and labels; you write the content in the same language
+  "view": "map",                              // optional: "map" (default) or "iso", the view the file opens in. Both stay available from the sidebar toggle
   "commit": "1b640ff",                        // short git hash at analysis time (optional)
   "generatedAt": "2026-10-03T15:00:00Z",      // ISO date
   "groups": [
@@ -37,7 +38,8 @@ The viewer renders exactly this file. Write it to `<project>/.arch/architecture.
       "description": "What happens, in plain words. 1-3 sentences.",
       "components": ["portal-planning", "booking-service"],  // highlighted nodes
       "connections": ["c1", "c4"],                           // highlighted edges (animated)
-      "narration": "Spoken version of this step."            // optional; only used by the video mode, falls back to description
+      "narration": "Spoken version of this step.",           // optional; only used by the video mode, falls back to description
+      "code": "receivers:\n  otlp: ..."                     // optional; a short real excerpt (config, route, query) shown in the step card, 4-12 lines
     }
   ]
 }

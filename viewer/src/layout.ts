@@ -11,8 +11,12 @@ const PER_COL = 8
 export interface GroupBox { id: string; x: number; y: number; w: number; h: number }
 export interface NodePos { id: string; x: number; y: number } // relative to its group
 
+export interface LayoutOpts { w: number; h: number; gap: number; pad: number; head: number; perCol: number; ranksep: number; nodesep: number }
+const FLAT: LayoutOpts = { w: NODE_W, h: NODE_H, gap: GAP, pad: PAD, head: HEAD, perCol: PER_COL, ranksep: 80, nodesep: 32 }
+
 /** Stack components in columns inside each group, then lay groups out left-to-right with dagre. */
-export function layout(arch: Architecture) {
+export function layout(arch: Architecture, o: LayoutOpts = FLAT) {
+  const { w: NODE_W, h: NODE_H, gap: GAP, pad: PAD, head: HEAD } = o
   const members = new Map<string, string[]>()
   for (const g of arch.groups) members.set(g.id, [])
   for (const c of arch.components) members.get(c.group)?.push(c.id)
@@ -21,7 +25,7 @@ export function layout(arch: Architecture) {
   const nodePos: NodePos[] = []
   for (const g of arch.groups) {
     const ids = members.get(g.id) ?? []
-    const cols = Math.max(1, Math.ceil(ids.length / PER_COL))
+    const cols = Math.max(1, Math.ceil(ids.length / o.perCol))
     const rows = Math.ceil(ids.length / cols)
     const w = cols * NODE_W + (cols - 1) * GAP + PAD * 2
     const h = HEAD + rows * NODE_H + Math.max(0, rows - 1) * GAP + PAD
@@ -35,7 +39,7 @@ export function layout(arch: Architecture) {
 
   const groupOf = new Map(arch.components.map((c) => [c.id, c.group]))
   const g = new dagre.graphlib.Graph()
-  g.setGraph({ rankdir: 'LR', ranksep: 80, nodesep: 32, marginx: 20, marginy: 20 })
+  g.setGraph({ rankdir: 'LR', ranksep: o.ranksep, nodesep: o.nodesep, marginx: 20, marginy: 20 })
   g.setDefaultEdgeLabel(() => ({}))
   for (const grp of arch.groups) {
     const s = sizes.get(grp.id)!

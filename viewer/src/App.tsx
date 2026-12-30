@@ -4,11 +4,12 @@ import {
   Handle, Position, MarkerType, BaseEdge, EdgeLabelRenderer, getSmoothStepPath, useReactFlow,
   type Node, type Edge, type NodeProps, type EdgeProps,
 } from '@xyflow/react'
-import { ArrowRight, ChevronLeft, ChevronRight, FileCode2, Play, X, CheckCircle2, Sun, Moon } from 'lucide-react'
+import { ArrowRight, ChevronLeft, ChevronRight, FileCode2, Play, X, CheckCircle2, Sun, Moon, Box, Network } from 'lucide-react'
 import type { Architecture, Component, Kind } from './types'
 import { KIND_ICON, KIND_COLOR, TINT, soft } from './theme'
 import { layout, NODE_H, NODE_W } from './layout'
 import { T, kindLabel } from './i18n'
+import IsoScene from './IsoScene'
 
 type CompData = { comp: Component; dim: boolean; active: boolean }
 type GroupData = { label: string; color: string; count: number; dim: boolean }
@@ -107,6 +108,7 @@ function Viewer({ arch }: { arch: Architecture }) {
   const rf = useReactFlow()
   const [step, setStep] = useState<number | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
+  const [view, setView] = useState<'map' | 'iso'>(arch.view === 'iso' ? 'iso' : 'map')
   const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'))
   const toggleTheme = () => {
     const next = !dark
@@ -180,15 +182,19 @@ function Viewer({ arch }: { arch: Architecture }) {
     })
   }, [arch, byId, hl])
 
+  // Components to frame: the current step's, or a component picked from the connection list.
+  const [focusIds, setFocusIds] = useState<string[]>([])
   const focus = useCallback((ids: string[]) => {
+    setFocusIds(ids)
+    if (view !== 'map') return
     if (!ids.length) return rf.fitView({ padding: 0.15, duration: 600 })
     rf.fitView({ nodes: ids.map((id) => ({ id })), padding: 0.35, duration: 650, maxZoom: 1.15 })
-  }, [rf])
+  }, [rf, view])
 
   const goStep = useCallback((i: number | null) => {
     setSelected(null)
     setStep(i)
-    if (i === null) { rf.fitView({ padding: 0.15, duration: 600 }); return }
+    if (i === null) { focus([]); return }
     const s = arch.tour[i]
     const ids = new Set(s.components)
     s.connections?.forEach((id) => { const c = connById.get(id); if (c) { ids.add(c.source); ids.add(c.target) } })
@@ -212,6 +218,10 @@ function Viewer({ arch }: { arch: Architecture }) {
   return (
     <div className="flex h-full w-full">
       <div className="relative min-w-0 flex-1">
+        {view === 'iso' ? (
+          <IsoScene arch={arch} lit={hl.comps} hops={hl.conns} focus={focusIds} selected={selected} title={arch.title} card={step !== null}
+            onSelect={(id) => { if (id) { setStep(null); setSelected(id) } else setSelected(null) }} />
+        ) : (
         <ReactFlow
           nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
           fitView fitViewOptions={{ padding: 0.15 }} minZoom={0.15} maxZoom={1.6}
@@ -224,6 +234,7 @@ function Viewer({ arch }: { arch: Architecture }) {
           <MiniMap pannable zoomable position="bottom-right" maskColor="transparent"
             nodeColor={(n) => (n.type === 'cluster' ? 'var(--surface-3)' : KIND_COLOR[(n.data as CompData).comp.kind])} />
         </ReactFlow>
+        )}
 
         {step !== null && (
           <div className="pointer-events-auto absolute left-1/2 top-4 z-20 w-[500px] max-w-[92%] -translate-x-1/2 rounded-xl bg-card/95 p-4 shadow-pop backdrop-blur">
@@ -239,6 +250,9 @@ function Viewer({ arch }: { arch: Architecture }) {
             </div>
             <div className="text-[15px] font-semibold text-foreground">{arch.tour[step].title}</div>
             <p className="mt-1 text-[12.5px] leading-relaxed text-fg-2">{arch.tour[step].description}</p>
+            {arch.tour[step].code && (
+              <pre className="mt-3 max-h-40 overflow-auto rounded-lg bg-sunken p-3 font-mono text-[11px] leading-[1.55] text-fg-2 shadow-card">{arch.tour[step].code}</pre>
+            )}
             {hops.length > 0 ? (
               <ol className="mt-3 max-h-44 space-y-1 overflow-y-auto pr-1">
                 {hops.map((c, i) => (
@@ -328,8 +342,16 @@ function Viewer({ arch }: { arch: Architecture }) {
           </div>
         ) : (
           <>
-            <div className="flex items-start justify-between gap-3">
-              <h1 className="text-xl font-semibold tracking-tight text-foreground">{arch.title}</h1>
+            <div className="flex items-start gap-2">
+              <h1 className="min-w-0 flex-1 text-xl font-semibold tracking-tight text-foreground">{arch.title}</h1>
+              <div className=" flex shrink-0 rounded-md p-0.5 shadow-card" role="group">
+                {(['map', 'iso'] as const).map((v) => (
+                  <button key={v} onClick={() => setView(v)} aria-pressed={view === v}
+                    className={`flex h-6 items-center gap-1 rounded px-2 text-[11px] font-medium ${view === v ? 'bg-primary-soft text-primary' : 'text-fg-3 hover:text-foreground'}`}>
+                    {v === 'map' ? <Network size={12} /> : <Box size={12} />}{v === 'map' ? T.viewMap : T.viewIso}
+                  </button>
+                ))}
+              </div>
               <button onClick={toggleTheme} aria-label={T.toggleTheme}
                 className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-fg-3 shadow-card hover:bg-accent hover:text-foreground">
                 {dark ? <Sun size={14} /> : <Moon size={14} />}

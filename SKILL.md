@@ -9,7 +9,7 @@ description: Use for "map the architecture", "cartographie l'architecture", "map
 
 Turn the current project into an interactive architecture diagram: grouped components, real runtime connections, and a "How it works" tour that walks through the main user-visible flows. Output is one self-contained HTML file; nothing gets installed in the project.
 
-You write `.arch/architecture.json`; a prebuilt viewer (React Flow, dark UI) renders it. The viewer is `assets/viewer.html` (styled with the @crdg loniar theme, light and dark), its source is in `viewer/`.
+You write `.arch/architecture.json`; a prebuilt viewer (React Flow map, plus an isometric anime.js scene) renders it. The viewer is `assets/viewer.html` (styled with the @crdg loniar theme, light and dark), its source is in `viewer/`.
 
 ## Options
 
@@ -18,6 +18,7 @@ Read `references/explain.md` only when the user asks for one of these:
 - `ste`: write all text in controlled, simplified English (ASD-STE100 style, "80% of the way" unless the user says strict). Applies to steps 3 and 4: write the descriptions that way from the start.
 - `video`: also produce a narration script and, if wanted, a narrated explainer video of the tour (step 9).
 
+- `iso`: open the map as an isometric 3D scene: components are blocks on group plates, and the tour sends packets along each hop in order (anime.js). Set `"view": "iso"` in the JSON. Also give each tour step a `code` excerpt when one real snippet (config, route, query) shows the step best; copy it from the repo, 4-12 lines, never invent it. The flat map stays one click away.
 - `lang`: write the map in the user's language and set `"lang"` in the JSON. The viewer's own labels exist in `en`, `fr`, `es` (other codes fall back to English). Choose it from the user's request ("en français", "en español"), else from the language they are writing to you in. Applies to every text field; keep file paths, ids and tech names as they are.
 
 With no option, nothing changes.
@@ -50,4 +51,4 @@ With no option, nothing changes.
 
 ## Editing the viewer
 
-Only when the viewer itself needs to change. Source is `viewer/` (Vite + React + `@xyflow/react` + Tailwind v4). Run `pnpm install && pnpm build` there, then copy `viewer/dist/index.html` to `assets/viewer.html`. Keep the `<script id="arch-data" type="application/json">null</script>` marker intact: `scripts/build.mjs` replaces it.
+Only when the viewer itself needs to change. Source is `viewer/` (Vite + React + `@xyflow/react` + anime.js + Tailwind v4; the 3D scene is `viewer/src/IsoScene.tsx`). Run `pnpm install && pnpm build` there, then copy `viewer/dist/index.html` to `assets/viewer.html`. Keep the `<script id="arch-data" type="application/json">null</script>` marker intact: `scripts/build.mjs` replaces it.

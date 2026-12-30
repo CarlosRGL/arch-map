@@ -13,9 +13,11 @@ export interface Connection { id: string; source: string; target: string; label?
 export interface TourStep {
   title: string; description: string
   components: string[]; connections?: string[]
+  code?: string; narration?: string
 }
 export interface Architecture {
   title: string; description: string; lang?: string
+  view?: 'map' | 'iso'
   commit?: string; generatedAt?: string
   groups: Group[]; components: Component[]
   connections: Connection[]; tour: TourStep[]
