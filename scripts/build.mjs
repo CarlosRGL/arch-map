@@ -10,7 +10,8 @@ if (!input) { console.error('usage: build.mjs <architecture.json> [out.html]'); 
 
 const here = dirname(fileURLToPath(import.meta.url))
 const template = readFileSync(join(here, '..', 'assets', 'viewer.html'), 'utf8')
-const arch = JSON.parse(readFileSync(input, 'utf8'))
+let arch
+try { arch = JSON.parse(readFileSync(input, 'utf8')) } catch (e) { console.error(`${input}: ${e.message}`); process.exit(1) }
 
 const KINDS = new Set(['user','ui','api','service','worker','cli','database','storage','external','config'])
 const TINTS = new Set(['blue','violet','emerald','amber','rose','cyan','slate','orange'])
@@ -20,6 +21,7 @@ const err = (m) => errors.push(m)
 for (const k of ['title', 'description']) if (!arch[k]) err(`missing "${k}"`)
 if (arch.lang != null && typeof arch.lang !== 'string') err('"lang" must be a string like "en", "fr", "es"')
 if (arch.view != null && !['map', 'iso'].includes(arch.view)) err('"view" must be "map" or "iso"')
+if (arch.generatedAt != null && Number.isNaN(Date.parse(arch.generatedAt))) err(`"generatedAt" is not a date: "${arch.generatedAt}"`)
 for (const k of ['groups', 'components', 'connections', 'tour']) if (!Array.isArray(arch[k])) err(`"${k}" must be an array`)
 if (errors.length) fail()
 
@@ -46,6 +48,8 @@ arch.tour.forEach((s, i) => {
   if (!s.title || !s.description) err(`tour step ${i + 1}: title and description are required`)
   if (s.narration != null && typeof s.narration !== 'string') err(`tour step ${i + 1}: narration must be a string`)
   if (s.code != null && typeof s.code !== 'string') err(`tour step ${i + 1}: code must be a string`)
+  for (const k of ['components', 'connections']) if (s[k] != null && !Array.isArray(s[k])) { err(`tour step ${i + 1}: ${k} must be an array`); return }
+  if (!s.components?.length && !s.connections?.length) err(`tour step ${i + 1}: name at least one component or connection`)
   ;(s.components ?? []).forEach((id) => { if (!comps.has(id)) err(`tour step ${i + 1}: unknown component "${id}"`) })
   ;(s.connections ?? []).forEach((id) => { if (!conns.has(id)) err(`tour step ${i + 1}: unknown connection "${id}"`) })
 })

@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useImperativeHandle, useMemo, useRef, type Ref } from 'react'
 import { animate, createTimeline, stagger, svg, type Target, type Timeline } from 'animejs'
 import type { Architecture, Component, Kind } from './types'
 import { KIND_ICON, KIND_COLOR, TINT } from './theme'
 import { layout } from './layout'
+import { fitRect, type CameraApi, type Inset, type Rect, type Size } from './camera'
+import { kindLabel } from './i18n'
 
 // Isometric scene: the same model as the map, drawn as blocks standing on group plates on one platform.
 // Lit hops carry packets (anime.js motion paths) in tour order; everything else turns to ghosts.
@@ -25,6 +27,12 @@ const onTop = (x: number, y: number, z: number) => { const [a, b] = pr(x, y, z);
 const onFront = (x: number, y: number, z: number) => { const [a, b] = pr(x, y, z); return `matrix(${C},${S},0,1,${a},${b})` }
 const idOf = (el?: Target) => (el as SVGGElement).dataset.id ?? ''
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
+/** Up to two lines of `n` characters, broken at a space. */
+function wrap(s: string, n: number) {
+  if (s.length <= n) return [s]
+  const cut = s.lastIndexOf(' ', n)
+  return cut > 0 ? [s.slice(0, cut), clip(s.slice(cut + 1), n)] : [clip(s, n)]
+}
 
 interface Box { x0: number; y0: number; x1: number; y1: number; z0: number; z1: number }
 function faces(b: Box) {
@@ -35,8 +43,8 @@ function faces(b: Box) {
   }
 }
 
-type Cam = { x: number; y: number; w: number; h: number }
-function bounds(points: P[], pad: number): Cam {
+type Cam = Rect // the viewBox, always in the proportions of the canvas
+function bounds(points: P[], pad: number): Rect {
   const xs = points.map((p) => p[0]), ys = points.map((p) => p[1])
   const x = Math.min(...xs) - pad, y = Math.min(...ys) - pad
   return { x, y, w: Math.max(...xs) + pad - x, h: Math.max(...ys) + pad - y }
@@ -50,16 +58,19 @@ export interface IsoProps {
   selected: string | null
   onSelect: (id: string | null) => void
   title: string
-  card: boolean                          // a step card covers the top of the canvas
+  size: Size; inset: Inset               // canvas size and what the panels cover of it
+  reduce: boolean
+  camera: Ref<CameraApi>
 }
 
-export default function IsoScene({ arch, lit, hops, focus, selected, onSelect, title, card }: IsoProps) {
+export default function IsoScene({ arch, lit, hops, focus, selected, onSelect, title, size, inset, reduce, camera }: IsoProps) {
   const svgRef = useRef<SVGSVGElement>(null)
-  const cam = useRef<Cam>({ x: 0, y: 0, w: 1, h: 1 })
-  const reduce = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, [])
+  const cam = useRef<Cam | null>(null)
+  const upright = size.h > size.w
 
   const scene = useMemo(() => {
-    const lay = layout(arch, { w: BW, h: BD, gap: 34, pad: 30, head: 26, perCol: 3, ranksep: 96, nodesep: 70 })
+    // On an upright canvas, stacked groups make a shorter platform, so larger blocks.
+    const lay = layout(arch, { w: BW, h: BD, gap: 34, pad: 30, head: 26, perCol: 3, ranksep: 96, nodesep: upright ? 44 : 70, cols: upright ? 3 : undefined })
     const boxOf = new Map(lay.boxes.map((b) => [b.id, b]))
     const blocks = lay.nodePos.map((p) => {
       const comp = arch.components.find((c) => c.id === p.id)!
@@ -91,30 +102,37 @@ export default function IsoScene({ arch, lit, hops, focus, selected, onSelect, t
     })
 
     const platFaces = faces(plat)
-    const full = bounds([...platFaces.top, ...platFaces.front, ...platFaces.side, ...blocks.map((b) => pr(b.box.x0, b.box.y0, b.box.z1))], 30)
+    const full = bounds([...platFaces.top, ...platFaces.front, ...platFaces.side, ...blocks.map((b) => pr(b.box.x0, b.box.y0, b.box.z1))], 0)
     return { lay, blocks, byId, plat, platFaces, routes, full }
-  }, [arch])
+  }, [arch, upright])
 
   const setView = (c: Cam) => {
     cam.current = c
     svgRef.current?.setAttribute('viewBox', `${c.x} ${c.y} ${c.w} ${c.h}`)
   }
 
-  // Camera: frame the focused blocks (or the whole platform), tweening the viewBox.
+  // Camera: frame the focused blocks (or the whole platform) in the free part of the canvas, tweening the viewBox.
+  // A panel or window that changes size re-frames only while the reader has not moved the scene.
+  const moved = useRef(false)
+  const framed = useRef<unknown[]>([])
+  const tween = useRef<{ pause: () => unknown } | null>(null)
   useEffect(() => {
+    if (framed.current[0] !== focus || framed.current[1] !== scene) moved.current = false
+    framed.current = [focus, scene]
+    const now = cam.current
+    if (moved.current && now) { setView({ ...now, h: (now.w * size.h) / size.w }); return }
     const ids = focus.filter((id) => scene.byId.has(id))
-    const target = ids.length
-      ? bounds(ids.flatMap((id) => { const f = faces(scene.byId.get(id)!.box); return [...f.top, ...f.front, ...f.side] }), 70)
+    const box = ids.length
+      ? bounds(ids.flatMap((id) => { const f = faces(scene.byId.get(id)!.box); return [...f.top, ...f.front, ...f.side] }), 24)
       : scene.full
-    if (ids.length && card) { target.y -= target.h * 0.55; target.h *= 1.55 } // leave room for the step card above
-    if (cam.current.w === 1) { setView(target); return }
-    const from = { ...cam.current }
-    const anim = animate(from, {
-      x: target.x, y: target.y, w: target.w, h: target.h,
-      duration: reduce ? 0 : 750, ease: 'inOutQuart', onUpdate: () => setView({ ...from }),
-    })
+    const v = fitRect(box, size, inset, 0.05, 1.8)
+    const target = { x: -v.x / v.zoom, y: -v.y / v.zoom, w: size.w / v.zoom, h: size.h / v.zoom }
+    if (!now || reduce) { setView(target); return }
+    const from = { ...now }
+    const anim = animate(from, { ...target, duration: 750, ease: 'inOutQuart', onUpdate: () => setView({ ...from }) })
+    tween.current = anim
     return () => { anim.pause() }
-  }, [focus, scene, reduce, card])
+  }, [focus, scene, reduce, size, inset])
 
   // Entrance: plates settle, then blocks drop onto them.
   useEffect(() => {
@@ -169,42 +187,73 @@ export default function IsoScene({ arch, lit, hops, focus, selected, onSelect, t
     return () => { drawn.revert(); tl.revert() }
   }, [hops, reduce])
 
-  // Pan with drag, zoom with the wheel around the pointer.
-  const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null)
-  const unit = () => cam.current.w / (svgRef.current?.clientWidth || 1)
-  const onWheel = (e: React.WheelEvent) => {
-    const el = svgRef.current!, r = el.getBoundingClientRect(), c = cam.current
-    const k = Math.min(1.6, Math.max(0.6, Math.exp(e.deltaY * 0.0015)))
-    const scale = Math.max(c.w / r.width, c.h / r.height) // preserveAspectRatio "meet"
-    const px = c.x + (c.w - r.width * scale) / 2 + (e.clientX - r.left) * scale
-    const py = c.y + (c.h - r.height * scale) / 2 + (e.clientY - r.top) * scale
-    setView({ x: px - (px - c.x) * k, y: py - (py - c.y) * k, w: c.w * k, h: c.h * k })
+  // The reader takes over: pan by (dx, dy) canvas pixels and scale by k around the point (px, py).
+  const move = (dx: number, dy: number, k = 1, px = 0, py = 0) => {
+    const c = cam.current
+    if (!c) return
+    tween.current?.pause()
+    moved.current = true
+    const u = c.w / size.w
+    const w = Math.min(scene.full.w * 3, Math.max(size.w / 4, c.w / k)), f = w / c.w
+    setView({ x: c.x - dx * u + px * u * (1 - f), y: c.y - dy * u + py * u * (1 - f), w, h: c.h * f })
   }
+  useImperativeHandle(camera, () => ({
+    zoomBy: (k) => move(0, 0, k, (inset.left + size.w - inset.right) / 2, (inset.top + size.h - inset.bottom) / 2),
+  }))
+  // Not React's onWheel: it is passive, so a trackpad pinch would also zoom the page.
+  const wheel = useRef(move)
+  useEffect(() => { wheel.current = move })
+  useEffect(() => {
+    const el = svgRef.current!
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const r = el.getBoundingClientRect()
+      const k = Math.min(1.6, Math.max(0.6, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))))
+      wheel.current(0, 0, k, e.clientX - r.left, e.clientY - r.top)
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [])
+
+  // One pointer pans, two pinch. A press that never moved is a click.
+  const pointers = useRef(new Map<number, P>())
+  const dragged = useRef(false)
 
   const kindColor = (comp: Component) => KIND_COLOR[comp.kind]
   const { plat, platFaces } = scene
 
   return (
     <svg
-      ref={svgRef} className="iso h-full w-full touch-none select-none bg-sunken" preserveAspectRatio="xMidYMid meet"
-      onWheel={onWheel}
-      onPointerDown={(e) => { drag.current = { x: e.clientX, y: e.clientY, moved: false } }}
+      ref={svgRef} className="iso h-full w-full touch-none select-none bg-sunken" preserveAspectRatio="xMidYMid meet" role="group" aria-label={title}
+      onPointerDown={(e) => {
+        const all = pointers.current
+        if (e.isPrimary) { all.clear(); dragged.current = false }
+        if (all.size < 2) all.set(e.pointerId, [e.clientX, e.clientY])
+      }}
       onPointerMove={(e) => {
-        const d = drag.current
-        if (!d || !e.buttons) return
-        const dx = e.clientX - d.x, dy = e.clientY - d.y
-        if (!d.moved && Math.hypot(dx, dy) < 4) return
-        if (!d.moved) (e.currentTarget as SVGSVGElement).setPointerCapture(e.pointerId)
-        d.moved = true; d.x = e.clientX; d.y = e.clientY
-        const u = unit(), c = cam.current
-        setView({ ...c, x: c.x - dx * u, y: c.y - dy * u })
+        const all = pointers.current, prev = all.get(e.pointerId)
+        if (!prev) return
+        if (!e.buttons) { all.delete(e.pointerId); return } // released outside the window
+        const dx = e.clientX - prev[0], dy = e.clientY - prev[1]
+        if (!dragged.current && all.size === 1 && Math.hypot(dx, dy) < 5) return
+        if (!dragged.current) e.currentTarget.setPointerCapture(e.pointerId)
+        dragged.current = true
+        all.set(e.pointerId, [e.clientX, e.clientY])
+        if (all.size === 1) { move(dx, dy); return }
+        const other = [...all].find(([id]) => id !== e.pointerId)![1]
+        const before = Math.hypot(prev[0] - other[0], prev[1] - other[1])
+        const after = Math.hypot(e.clientX - other[0], e.clientY - other[1])
+        const r = e.currentTarget.getBoundingClientRect()
+        move(dx / 2, dy / 2, after / Math.max(1, before), (e.clientX + other[0]) / 2 - r.left, (e.clientY + other[1]) / 2 - r.top)
       }}
       onPointerUp={(e) => {
-        const d = drag.current
-        drag.current = null
-        if (d?.moved) return
-        const hit = (e.target as Element).closest<SVGGElement>('[data-block]')
-        onSelect(hit ? hit.dataset.block! : null)
+        if (!pointers.current.delete(e.pointerId) || dragged.current) return
+        onSelect((e.target as Element).closest<SVGGElement>('[data-block]')?.dataset.block ?? null)
+      }}
+      onPointerCancel={(e) => { pointers.current.delete(e.pointerId) }}
+      onKeyDown={(e) => {
+        const id = (e.target as Element).closest<SVGGElement>('[data-block]')?.dataset.block
+        if (id && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onSelect(id) }
       }}
     >
       {/* platform */}
@@ -213,7 +262,7 @@ export default function IsoScene({ arch, lit, hops, focus, selected, onSelect, t
         <polygon points={pts(platFaces.side)} style={{ fill: 'var(--surface-2)', stroke: 'var(--border-strong)' }} />
         <polygon points={pts(platFaces.top)} style={{ fill: 'var(--card)', stroke: 'var(--border-strong)' }} />
         <g transform={onFront(plat.x0 + 18, plat.y1, -BASE / 2 - 3.5)}>
-          <text className="font-mono" style={{ fill: 'var(--fg-4)', fontSize: 9, letterSpacing: '0.18em' }}>{title.toUpperCase()}</text>
+          <text className="font-mono" style={{ fill: 'var(--fg-4)', fontSize: 10 }}>{title}</text>
         </g>
         {/* faint floor grid */}
         {Array.from({ length: Math.floor((plat.x1 - plat.x0) / 40) }, (_, i) => {
@@ -241,7 +290,7 @@ export default function IsoScene({ arch, lit, hops, focus, selected, onSelect, t
             <polygon points={pts(f.top)} style={{ fill: mix(c, 9), stroke: mix(c, 45), strokeDasharray: '5 4' }} />
             {/* label on the front strip, where no block of the group can hide it */}
             <g transform={onTop(b.x + 14, b.y + b.h - 22, PLATE)}>
-              <text dominantBaseline="hanging" style={{ fill: c, fontSize: 11, fontWeight: 700, letterSpacing: '0.12em' }}>{g.label.toUpperCase()}</text>
+              <text dominantBaseline="hanging" style={{ fill: c, fontSize: 13, fontWeight: 600 }}>{g.label}</text>
             </g>
           </g>
         )
@@ -271,17 +320,19 @@ export default function IsoScene({ arch, lit, hops, focus, selected, onSelect, t
         const edge = isSel ? 'var(--primary)' : mix(c, 70)
         return (
           <g key={comp.id} className="iso-drop">
-            <g className="iso-lift cursor-pointer" data-id={comp.id} data-block={comp.id}>
+            <g className="iso-lift cursor-pointer" data-id={comp.id} data-block={comp.id} role="button" tabIndex={0} aria-label={`${comp.label}, ${kindLabel(comp.kind)}`}>
               <polygon points={pts(f.front)} style={{ fill: mix(c, 34), stroke: edge, strokeWidth: isSel ? 1.6 : 1 }} />
               <polygon points={pts(f.side)} style={{ fill: mix(c, 22), stroke: edge, strokeWidth: isSel ? 1.6 : 1 }} />
               <polygon points={pts(f.top)} style={{ fill: mix(c, 16), stroke: edge, strokeWidth: isSel ? 1.6 : 1 }} />
               <g transform={onTop(box.x0 + 10, box.y0 + 10, box.z1)}>
                 <Icon x={0} y={0} width={16} height={16} strokeWidth={2} style={{ color: c }} />
-                <text x={0} y={30} style={{ fill: 'var(--foreground)', fontSize: 11.5, fontWeight: 600 }}>{clip(comp.label, 15)}</text>
+                {wrap(comp.label, 16).map((line, i) => (
+                  <text key={i} x={0} y={30 + i * 14} style={{ fill: 'var(--foreground)', fontSize: 11.5, fontWeight: 600 }}>{line}</text>
+                ))}
               </g>
               <g transform={onFront(box.x0 + 8, box.y1, box.z0 + Math.min(16, (box.z1 - box.z0) / 2 + 4))}>
-                <text className="font-mono" style={{ fill: mix(c, 85, 'var(--foreground)'), fontSize: 8, letterSpacing: '0.06em' }}>
-                  {clip((comp.tech ?? comp.kind).toUpperCase(), 18)}
+                <text className="font-mono" style={{ fill: mix(c, 85, 'var(--foreground)'), fontSize: 9 }}>
+                  {clip(comp.tech ?? kindLabel(comp.kind), 17)}
                 </text>
               </g>
             </g>

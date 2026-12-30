@@ -43,7 +43,7 @@ With no option, nothing changes.
    ```
    The script validates ids, references and enums and exits non-zero with a list of problems. Fix them and rerun until it prints `wrote .../index.html`. Set `commit` to `git rev-parse --short HEAD` and `generatedAt` to the current ISO time.
 
-7. **Look at it.** Open `.arch/index.html` with `agent-browser` (`file://` URL), take a screenshot, and check: nodes do not overlap, group labels are readable, the tour step 1 highlights something sensible. Fix the JSON, not the viewer, unless the viewer is actually broken.
+7. **Look at it.** Open `.arch/index.html` with `agent-browser` (`file://` URL), take a screenshot, and check: nodes do not overlap, group labels are readable, the tour step 1 highlights something sensible. Do it once at desktop width and once at 390 px (`agent-browser set viewport 390 844`). Fix the JSON, not the viewer, unless the viewer is actually broken.
 
 8. **Report** the path (`open .arch/index.html`), the counts, and the 2-3 things you were least sure about. Do not edit `.gitignore`; say that `.arch/` is untracked and let the user decide whether to commit it.
 
@@ -51,4 +51,4 @@ With no option, nothing changes.
 
 ## Editing the viewer
 
-Only when the viewer itself needs to change. Source is `viewer/` (Vite + React + `@xyflow/react` + anime.js + Tailwind v4; the 3D scene is `viewer/src/IsoScene.tsx`). Run `pnpm install && pnpm build` there, then copy `viewer/dist/index.html` to `assets/viewer.html`. Keep the `<script id="arch-data" type="application/json">null</script>` marker intact: `scripts/build.mjs` replaces it.
+Only when the viewer itself needs to change. Source is `viewer/` (Vite + React + `@xyflow/react` + anime.js + Tailwind v4; the 3D scene is `viewer/src/IsoScene.tsx`, the flat map `MapView.tsx`, the phone panel `Sheet.tsx`). Run `pnpm install && pnpm build` there, then copy `viewer/dist/index.html` to `assets/viewer.html`. Keep the `<script id="arch-data" type="application/json">null</script>` marker intact: `scripts/build.mjs` replaces it.

@@ -1,6 +1,10 @@
 @import "tailwindcss";
 @import "@xyflow/react/dist/style.css";
 
+/* Keep in step with STACKED in camera.ts. */
+@custom-variant stacked { @media (max-width: 899px) and (orientation: portrait), (max-width: 559px) { @slot; } }
+@custom-variant coarse (@media (pointer: coarse));
+
 /* Tokens from the @crdg "loniar" theme (https://crdg-registry.vercel.app): warm-cool neutrals, one indigo accent. */
 @font-face {
   font-family: "Geist Variable";
@@ -9,6 +13,7 @@
 }
 
 :root {
+  color-scheme: light;
   --radius: 0.5rem;
   --background: #f8f9fc; --foreground: #14161f;
   --card: #ffffff; --card-foreground: #14161f;
@@ -20,7 +25,7 @@
   --success: #007b32;
   --tone-blue: #0964c8; --tone-violet: #7a4acb; --tone-teal: #007369; --tone-rose: #b6306d;
   --tone-orange: #b43f00; --tone-green: #00762e; --tone-amber: #9d5200; --tone-slate: #626780;
-  --fg-2: #464a60; --fg-3: #626780; --fg-4: #868ba2;
+  --fg-2: #464a60; --fg-3: #626780; --fg-4: #868ba2; /* fg-4: 3:1 only, for icons and strokes; text stops at fg-3 */
   --surface-2: #f3f4f9; --surface-3: #eceef6; --sunken: #f5f6fa; --divider: #eceef5;
   --primary-soft: color-mix(in srgb, var(--primary) 10%, transparent);
   --primary-line: color-mix(in srgb, var(--primary) 38%, transparent);
@@ -30,6 +35,7 @@
   --scrollbar: #cfd3e2;
 }
 .dark {
+  color-scheme: dark;
   --background: #16171d; --foreground: #eceef5;
   --card: #1b1c23; --card-foreground: #eceef5;
   --primary: #8e9af3; --primary-foreground: #14151f;
@@ -69,33 +75,39 @@
   --text-xl: 19px; --text-xl--line-height: 26px;
 }
 
-html, body, #root { height: 100%; margin: 0; }
+html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
+html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+#root { height: 100dvh; }
+button { cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+button:disabled { cursor: default; }
 body {
-  background: var(--background); color: var(--foreground);
+  background: var(--sunken); color: var(--foreground);
   font-family: var(--font-sans); font-size: 13.5px; line-height: 20px;
   -webkit-font-smoothing: antialiased;
 }
 * { scrollbar-width: thin; scrollbar-color: var(--scrollbar) transparent; }
 ::selection { background: color-mix(in oklab, var(--primary) 18%, transparent); }
 :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+[tabindex="-1"]:focus { outline: none; }
 
 .react-flow {
   --xy-background-color: var(--sunken);
   --xy-edge-label-background-color: var(--card);
   --xy-edge-label-color: var(--fg-2);
-  --xy-controls-button-background-color: var(--card);
-  --xy-controls-button-background-color-hover: var(--accent);
-  --xy-controls-button-color: var(--fg-2);
-  --xy-controls-button-border-color: var(--border);
   --xy-minimap-background-color: var(--card);
   --xy-minimap-mask-background-color: color-mix(in srgb, var(--background) 72%, transparent);
 }
 .react-flow__attribution { display: none; }
-.react-flow__controls { box-shadow: var(--elevation-card); border-radius: var(--radius); overflow: hidden; }
 .react-flow__minimap { box-shadow: var(--elevation-card); border-radius: var(--radius); overflow: hidden; }
 .react-flow__background pattern circle { fill: var(--border-strong); }
-.react-flow__edge-textbg { rx: 5; }
-.react-flow__edge-text { font-size: 11px; font-weight: 500; }
+.react-flow__edgelabel-renderer { z-index: 30; } /* hop numbers sit above the cards */
+.react-flow__node-comp:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; border-radius: var(--radius); }
+.iso [data-block] { outline: none; }
+.iso [data-block]:focus-visible polygon { stroke: var(--ring) !important; stroke-width: 2.5 !important; }
+/* Zoomed out: one line of larger text per card, and hop numbers without their label (the panel lists them). */
+[data-far] .node-tech, [data-far] .hop-text, [data-far] .hop-bare { display: none; }
+[data-far] .node-label { font-size: 18px; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+[data-far] .hop-label { padding-right: 2px; }
 .react-flow__edge path.react-flow__edge-path { transition: stroke .25s var(--ease), opacity .25s var(--ease), stroke-width .25s var(--ease); }
 .edge-flow { stroke-dasharray: 6 5; animation: dash 0.9s linear infinite; }
 @keyframes dash { to { stroke-dashoffset: -11; } }
