@@ -2,6 +2,8 @@
 
 An agent skill that turns any codebase into an **interactive architecture map** with a guided "How it works" tour.
 
+Website: [arch.elabs.fr/en](https://arch.elabs.fr/en/), also [in French](https://arch.elabs.fr/).
+
 Run one command in a project. The agent reads the code, works out the components, how they talk to each other and the main user-visible flows, and writes a single HTML file you can open, share or commit. No dependency is added to your project.
 
 ![Guided tour, light](docs/tour-light.png)
@@ -12,7 +14,7 @@ Run one command in a project. The agent reads the code, works out the components
 
 ![On a phone: the overview, then a tour step in light and dark](docs/phone.png)
 
-**Try it without installing anything:** download [`examples/demo.html`](examples/demo.html) and open it in a browser.
+**Try it without installing anything:** open the [Bookshelf map](https://arch.elabs.fr/en/map/bookshelf/) online, or download [`examples/demo.html`](examples/demo.html) and open it in a browser.
 
 ## Why
 
